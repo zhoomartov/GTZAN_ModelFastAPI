@@ -7,6 +7,7 @@ from torchaudio import transforms
 import torchaudio
 import io
 import soundfile as sf
+import streamlit as st
 
 gtzan_app = FastAPI()
 
@@ -64,29 +65,27 @@ def change_audio(waveform, sr):
 
     return spec
 
+st.title('GTZAN Model')
+st.text('Загрузите аудиофайл')
+audio_file = st.file_uploader('Выберите файл', type=['wav'])
 
-@gtzan_app.post('/predict/')
-async def predict_audio(file: UploadFile = File(...)):
+if not audio_file:
+    st.warning('Загрузите .wav файл')
+else:
+    st.audio(audio_file)
+if st.button('Распазнать'):
     try:
-        data = await file.read()
-        if not data:
-            raise HTTPException(status_code=400, detail='File is empty')
-
+        data = audio_file.read()
         wf, sr = sf.read(io.BytesIO(data), dtype='float32')
         wf = torch.tensor(wf).T
-
         spec = change_audio(wf, sr).unsqueeze(0).to(device)
-
         with torch.no_grad():
             y_pred = model(spec)
             pred_ind = torch.argmax(y_pred, dim=1).item()
             pred_class = index_to_label[pred_ind]
 
-        return {f'Index: {pred_ind}, Genre: {pred_class}'}
+        st.success(f'Index: {pred_ind}, Genre: {pred_class}')
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        st.exception(HTTPException(status_code=500, detail=str(e)))
 
-
-if __name__ == '__main__':
-    uvicorn.run(gtzan_app, host='127.0.0.1', port=8001)
